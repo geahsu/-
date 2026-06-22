@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>星舰卧底 2D</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #050816;
+    color: #fff;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+  }
+  #gameWrap {
+    width: 100vw;
+    height: 100vh;
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(80,120,255,.25), transparent 25%),
+      radial-gradient(circle at 80% 80%, rgba(255,80,120,.18), transparent 28%),
+      #050816;
+  }
+  #left {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    background: #071020;
+    border: 3px solid #3d4b86;
+    border-radius: 18px;
+    box-shadow: 0 0 40px rgba(0, 200, 255, .18);
+    max-width: 100%;
+    max-height: 100%;
+  }
+  #hud {
+    padding: 18px;
+    border-left: 2px solid rgba(255,255,255,.12);
+    background: linear-gradient(180deg, rgba(13,18,42,.92), rgba(6,8,20,.96));
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 28px;
+    letter-spacing: 1px;
+  }
+  .sub { color: #a8b4ff; margin-bottom: 14px; line-height: 1.4; }
+  .card {
+    border: 1px solid rgba(255,255,255,.16);
+    background: rgba(255,255,255,.06);
+    border-radius: 14px;
+    padding: 12px;
+    margin: 10px 0;
+  }
+  .bar {
+    height: 16px;
+    background: rgba(255,255,255,.12);
+    border-radius: 99px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.18);
+  }
+  .bar > div {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, #55e6ff, #81ff9b);
+    transition: width .2s;
+  }
+  button {
+    border: 0;
+    color: white;
+    background: linear-gradient(135deg, #456bff, #8b45ff);
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 5px 18px rgba(70, 105, 255, .28);
+    margin: 4px 4px 4px 0;
+  }
+  button:hover { transform: translateY(-1px); }
+  button.red { background: linear-gradient(135deg, #ff3d54, #ff9a3d); }
+  button.green { background: linear-gradient(135deg, #20c76f, #44d8ff); }
+  button.gray { background: #46506f; }
+  button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  .small { font-size: 13px; color: #c8cffd; line-height: 1.55; }
+  .role {
+    display: inline-block;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 800;
+    margin-top: 4px;
+  }
+  .role.crew { background: #1eaf6d; }
+  .role.imp { background: #c83044; }
+  #overlay, #meeting, #taskModal, #endModal {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,.65);
+    z-index: 20;
+  }
+  #overlay .panel {
+    position: relative;
+    z-index: 40;
+    pointer-events: auto;
+  }
+  .panel {
+    width: min(760px, 90vw);
+    max-height: 90vh;
+    overflow: auto;
+    border-radius: 24px;
+    border: 2px solid rgba(255,255,255,.2);
+    background: linear-gradient(180deg, #111936, #080b19);
+    box-shadow: 0 18px 70px rgba(0,0,0,.6);
+    padding: 24px;
+  }
+  .panel h2 { margin-top: 0; font-size: 30px; }
+  .players {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 10px;
+  }
+  .playerBtn {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    text-align: left;
+    width: 100%;
+    border-radius: 14px;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.15);
+  }
+  .playerBtn.dead { opacity: .35; }
+  .dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.75);
+    flex: 0 0 auto;
+  }
+  #toast {
+    position: absolute;
+    left: 50%;
+    top: 22px;
+    transform: translateX(-50%);
+    background: rgba(8,12,30,.92);
+    border: 1px solid rgba(255,255,255,.2);
+    color: white;
+    padding: 11px 18px;
+    border-radius: 999px;
+    z-index: 30;
+    box-shadow: 0 12px 30px rgba(0,0,0,.4);
+    display: none;
+    font-weight: 700;
+  }
+  #taskArea {
+    min-height: 230px;
+    border: 1px dashed rgba(255,255,255,.25);
+    border-radius: 18px;
+    padding: 16px;
+    background: rgba(255,255,255,.05);
+  }
+  .wireRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 12px 0;
+  }
+  .wire {
+    width: 90px;
+    height: 26px;
+    border-radius: 99px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid rgba(255,255,255,.4);
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .wire.selected { outline: 4px solid white; }
+  .bigNumber {
+    font-size: 64px;
+    font-weight: 900;
+    text-align: center;
+    margin: 20px 0;
+    color: #9ef7ff;
+    text-shadow: 0 0 20px rgba(100,230,255,.7);
+  }
+  .switches {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 18px;
+  }
+  .switch {
+    width: 70px;
+    height: 110px;
+    border-radius: 16px;
+    background: #333d5c;
+    border: 2px solid rgba(255,255,255,.3);
+    position: relative;
+    cursor: pointer;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    left: 9px;
+    bottom: 9px;
+    width: 48px;
+    height: 42px;
+    border-radius: 12px;
+    background: #ff5555;
+    transition: .15s;
+  }
+  .switch.on::after {
+    bottom: 55px;
+    background: #5cff8d;
+  }
+  .tag {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: rgba(255,255,255,.1);
+    margin: 2px;
+    color: #dce3ff;
+    font-size: 12px;
+  }
+  #touchControls {
+    position: absolute;
+    left: 18px;
+    bottom: 18px;
+    z-index: 10;
+    display: grid;
+    grid-template-columns: 58px 58px 58px;
+    grid-template-rows: 58px 58px 58px;
+    gap: 6px;
+    opacity: .88;
+    user-select: none;
+  }
+  #touchControls button {
+    margin: 0;
+    padding: 0;
+    border-radius: 18px;
+    font-size: 24px;
+    background: rgba(69, 107, 255, .75);
+    border: 1px solid rgba(255,255,255,.28);
+    box-shadow: 0 8px 22px rgba(0,0,0,.35);
+  }
+  #touchControls .blank {
+    visibility: hidden;
+  }
+  #actionButtons {
+    position: absolute;
+    right: 18px;
+    bottom: 18px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    opacity: .92;
+  }
+  #actionButtons button {
+    width: 92px;
+    height: 48px;
+    margin: 0;
+  }
+  .hiddenAction { display: none !important; }
+  .voteLog {
+    margin-top: 12px;
+    display: grid;
+    gap: 6px;
+  }
+  .voteLine {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.12);
+  }
+  .ejectResult {
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgba(255,255,255,.09);
+    border: 1px solid rgba(255,255,255,.16);
+    font-weight: 800;
+  }
+  @media (max-width: 900px) {
+    #gameWrap { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+    #hud { border-left: 0; border-top: 2px solid rgba(255,255,255,.12); max-height: 42vh; overflow: auto; }
+    canvas { width: 100%; height: auto; }
+  }
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <div id="left">
+    <canvas id="game" width="960" height="620"></canvas>
+    <div id="toast"></div>
+
+    <div id="touchControls" class="menuHidden">
+      <button class="blank"></button>
+      <button data-key="w">▲</button>
+      <button class="blank"></button>
+      <button data-key="a">◀</button>
+      <button data-key="s">▼</button>
+      <button data-key="d">▶</button>
+      <button class="blank"></button>
+      <button data-key="s">▼</button>
+      <button class="blank"></button>
+    </div>
+
+    <div id="actionButtons" class="menuHidden">
+      <button onclick="useAction()">E 使用</button>
+      <button onclick="emergencyAction()">R 报警</button>
+      <button id="killBtn" class="red" onclick="impostorKillAction()">Q 击倒</button>
+      <button id="sabotageBtn" class="gray" onclick="impostorSabotage()">F 破坏</button>
+    </div>
+
+    <div id="overlay" style="display:flex">
+      <div class="panel">
+        <h2>🚀 星舰卧底 2D</h2>
+        <p class="sub">
+          原创 2D 太空狼人杀玩法：随机抽选卧底、完成小任务、发现尸体报警、AI 会议投票、投票最多的人丢出外太空，全地图永远可见。
+        </p>
+        <div class="card">
+          <b>操作：</b>
+          <div class="small">
+            WASD / 方向键：移动<br>
+            E：做任务 / 报告尸体 / 修灯<br>
+            R：紧急会议按钮附近报警<br>
+            Q：如果你是卧底，靠近目标可击倒<br>
+            F：如果你是卧底，可以破坏电力干扰大家，但画面不会变黑
+          </div>
+        </div>
+        <button class="green" onclick="startGame()">开始游戏</button>
+        <button class="gray" onclick="startGame(true)">练习模式：玩家一定是船员</button>
+      </div>
+    </div>
+
+    <div id="meeting">
+      <div class="panel">
+        <h2 id="meetingTitle">会议开始</h2>
+        <p id="meetingText" class="sub"></p>
+        <div id="meetingPlayers" class="players"></div>
+        <div class="card small" id="meetingResult"></div>
+      </div>
+    </div>
+
+    <div id="taskModal">
+      <div class="panel">
+        <h2 id="taskTitle">小任务</h2>
+        <p id="taskDesc" class="sub"></p>
+        <div id="taskArea"></div>
+        <br>
+        <button class="gray" onclick="closeTask(false)">关闭</button>
+      </div>
+    </div>
+
+    <div id="endModal">
+      <div class="panel">
+        <h2 id="endTitle">游戏结束</h2>
+        <p id="endText" class="sub"></p>
+        <button class="green" onclick="startGame()">再玩一次</button>
+        <button class="gray" onclick="location.reload()">回主菜单</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="hud">
+    <h1>星舰卧底</h1>
+    <div class="sub">2D 太空推理游戏</div>
+
+    <div class="card">
+      <b>你的身份</b><br>
+      <span id="roleBadge" class="role crew">未开始</span>
+      <div id="roleHint" class="small"></div>
+    </div>
+
+    <div class="card">
+      <b>任务进度</b>
+      <div class="bar"><div id="taskBar"></div></div>
+      <div id="taskText" class="small">0 / 0</div>
+    </div>
+
+    <div class="card">
+      <b>状态</b>
+      <div id="statusText" class="small"></div>
+    </div>
+
+    <div class="card">
+      <b>快捷键</b>
+      <div class="small">
+        <span class="tag">WASD 移动</span>
+        <span class="tag">E 使用/报告</span>
+        <span class="tag">R 会议</span>
+        <span class="tag">Q 狼人击倒</span>
+        <span class="tag">F 狼人破坏</span>
+      </div>
+    </div>
+
+    <button class="green" onclick="startGame()">重新开始</button>
+  </aside>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const W = canvas.width, H = canvas.height;
+const keys = {};
+let gameState = 'menu';
+let last = performance.now();
+let players = [];
+let bodies = [];
+let tasks = [];
+let walls = [];
+let rooms = [];
+let sabotage = { lights:false, timer:0, cooldown:0 };
+let emergencyCooldown = 0;
+let killCooldown = 0;
+let taskOpen = null;
+let activeTask = null;
+let meetingCause = '';
+let selectedWire = null;
+let mouse = {x:0,y:0};
+
+const colors = ['#ff4757','#2ed573','#1e90ff','#ffa502','#a55eea','#ff6bcb','#70e000','#00d2d3'];
+const names = ['你','柚子','小蓝','阿星','栗子','电池','米粒','银狐'];
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const dist = (a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const rand = (a,b)=>a+Math.random()*(b-a);
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+
+function toast(msg, ms=1800){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=>t.style.display='none', ms);
+}
+
+function rectsOverlap(a,b){
+  return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+}
+function circleRectCollision(cx,cy,r,rect){
+  const nx=clamp(cx,rect.x,rect.x+rect.w), ny=clamp(cy,rect.y,rect.y+rect.h);
+  return Math.hypot(cx-nx,cy-ny)<r;
+}
+function isBlocked(x,y,r=18){
+  // 更严格的碰撞：角色身体周围有一圈安全距离，所以不会穿墙。
+  const safe = r + 2;
+  if(x<28+safe||y<28+safe||x>W-28-safe||y>H-28-safe) return true;
+  for(const wall of walls){
+    if(circleRectCollision(x,y,safe,wall)) return true;
+  }
+  return false;
+}
+function moveEntity(p, dx, dy){
+  const len = Math.hypot(dx,dy);
+  if(len>0){ dx/=len; dy/=len; }
+  const speed = p.speed || 120;
+  const totalX = dx * speed * dt;
+  const totalY = dy * speed * dt;
+  const steps = Math.max(1, Math.ceil(Math.hypot(totalX,totalY) / 5));
+  const stepX = totalX / steps;
+  const stepY = totalY / steps;
+
+  // 分小步移动，避免速度快的时候直接穿过薄墙。
+  for(let i=0;i<steps;i++){
+    const nx = p.x + stepX;
+    if(!isBlocked(nx,p.y,p.r)) p.x = nx;
+    const ny = p.y + stepY;
+    if(!isBlocked(p.x,ny,p.r)) p.y = ny;
+  }
+}
+
+let dt = 0;
+
+function setupMap(){
+  walls = [
+    {x:0,y:0,w:W,h:18},{x:0,y:H-18,w:W,h:18},{x:0,y:0,w:18,h:H},{x:W-18,y:0,w:18,h:H},
+    {x:155,y:130,w:35,h:160},{x:155,y:370,w:35,h:120},
+    {x:380,y:75,w:35,h:150},{x:380,y:405,w:35,h:135},
+    {x:610,y:130,w:35,h:150},{x:610,y:360,w:35,h:155},
+    {x:750,y:285,w:120,h:32},{x:240,y:285,w:110,h:32},
+    {x:455,y:260,w:100,h:38}
+  ];
+  rooms = [
+    {name:'导航舱', x:40,y:45,w:120,h:110, fill:'#10284e'},
+    {name:'医务舱', x:45,y:420,w:130,h:135, fill:'#18324a'},
+    {name:'会议舱', x:410,y:215,w:190,h:160, fill:'#2d224b'},
+    {name:'电力舱', x:690,y:75,w:190,h:155, fill:'#4a2a18'},
+    {name:'仓库', x:690,y:395,w:190,h:155, fill:'#26321e'},
+    {name:'引擎室', x:240,y:55,w:120,h:145, fill:'#3a1c28'},
+    {name:'通讯室', x:235,y:415,w:120,h:120, fill:'#142f31'},
+  ];
+}
+
+function setupTasks(){
+  tasks = [
+    {id:1,name:'连接彩色电线',type:'wire',x:85,y:95,done:false},
+    {id:2,name:'校准导航数字',type:'number',x:95,y:485,done:false},
+    {id:3,name:'下载星舰资料',type:'download',x:300,y:120,done:false,progress:0},
+    {id:4,name:'修理氧气管线',type:'wire',x:300,y:470,done:false},
+    {id:5,name:'仓库整理箱子',type:'number',x:775,y:460,done:false},
+    {id:6,name:'电力开关校正',type:'lights',x:775,y:145,done:false},
+  ];
+}
+
+function startGame(forceCrew=false){
+  document.getElementById('overlay').style.display = 'none';
+  document.getElementById('meeting').style.display = 'none';
+  document.getElementById('taskModal').style.display = 'none';
+  document.getElementById('endModal').style.display = 'none';
+  document.getElementById('touchControls')?.classList.remove('menuHidden');
+  document.getElementById('actionButtons')?.classList.remove('menuHidden');
+  gameState = 'playing';
+  setupMap();
+  setupTasks();
+  bodies = [];
+  sabotage = { lights:false, timer:0, cooldown:15 };
+  emergencyCooldown = 0;
+  killCooldown = 10;
+
+  players = names.map((n,i)=>({
+    id:i, name:n, color:colors[i], x:470+rand(-40,40), y:310+rand(-35,35),
+    r:15, alive:true, isPlayer:i===0, impostor:false, speed:i===0?150:105+rand(-10,15),
+    target:{x:rand(60,900), y:rand(60,560)}, aiTimer:rand(1,3), suspicion:0, killAiCooldown:rand(9,16),
+    reportCooldown:rand(4,10)
+  }));
+
+  let impostorId = forceCrew ? Math.floor(rand(1,players.length)) : Math.floor(rand(0,players.length));
+  players[impostorId].impostor = true;
+  updateHUD();
+  if(players[0].impostor){
+    toast('你是狼人：你可以击倒船员，不要被投出去。', 3200);
+  }else{
+    toast('你是船员：你不能击倒，只能做任务、报告和投票。', 3200);
+  }
+}
+
+function updateHUD(){
+  const player = players[0];
+  const badge = document.getElementById('roleBadge');
+  if(!player || gameState==='menu'){
+    badge.textContent='未开始'; badge.className='role crew';
+  }else if(player.impostor){
+    badge.textContent='狼人'; badge.className='role imp';
+  }else{
+    badge.textContent='船员'; badge.className='role crew';
+  }
+
+  // 不是狼人就完全不顯示「擊倒」和「破壞」按鈕。
+  const killBtn = document.getElementById('killBtn');
+  const sabotageBtn = document.getElementById('sabotageBtn');
+  if(killBtn && sabotageBtn){
+    const showWolfButtons = player && player.impostor && gameState !== 'menu';
+    killBtn.classList.toggle('hiddenAction', !showWolfButtons);
+    sabotageBtn.classList.toggle('hiddenAction', !showWolfButtons);
+  }
+
+  document.getElementById('roleHint').innerHTML = player && player.impostor
+    ? '你是狼人：Q 击倒附近船员，F 破坏电力。赢法：把船员杀到只剩 1 个。'
+    : '你是船员：只能做任务、报告尸体、开会投票，不能击倒别人。';
+
+  const done = tasks.filter(t=>t.done).length;
+  const total = tasks.length;
+  document.getElementById('taskBar').style.width = total ? (done/total*100)+'%' : '0%';
+  document.getElementById('taskText').textContent = `${done} / ${total}`;
+
+  const alive = players.filter(p=>p.alive).length;
+  const crewAlive = players.filter(p=>p.alive && !p.impostor).length;
+  const impAlive = players.filter(p=>p.alive && p.impostor).length;
+  document.getElementById('statusText').innerHTML =
+    `存活：${alive} 人<br>`+
+    `尸体：${bodies.length} 个<br>`+
+    `视野：全地图可见，没有黑暗遮挡<br>`+
+    `会议冷却：${Math.ceil(emergencyCooldown)} 秒<br>`+
+    `击倒冷却：${Math.ceil(killCooldown)} 秒<br>`+
+    `船员存活：${crewAlive}，卧底存活：${impAlive}`;
+}
+
+function playerInput(){
+  const p = players[0];
+  if(!p || !p.alive) return;
+  let dx=0,dy=0;
+  if(keys['w']||keys['arrowup']) dy-=1;
+  if(keys['s']||keys['arrowdown']) dy+=1;
+  if(keys['a']||keys['arrowleft']) dx-=1;
+  if(keys['d']||keys['arrowright']) dx+=1;
+  moveEntity(p,dx,dy);
+}
+
+function aiUpdate(p){
+  if(!p.alive) return;
+
+  p.aiTimer -= dt;
+  if(p.aiTimer<=0 || dist(p,p.target)<18 || isBlocked(p.target.x,p.target.y,10)){
+    p.aiTimer = rand(1.5,4);
+    const points = [
+      {x:90,y:105},{x:105,y:485},{x:300,y:120},{x:300,y:470},
+      {x:775,y:145},{x:775,y:460},{x:500,y:300},{x:850,y:300},
+      {x:200,y:310},{x:555,y:520}
+    ];
+    p.target = pick(points);
+  }
+  moveEntity(p, p.target.x-p.x, p.target.y-p.y);
+
+  p.reportCooldown -= dt;
+  if(!p.impostor && p.reportCooldown<=0){
+    p.reportCooldown = rand(6,12);
+    for(const b of bodies){
+      if(dist(p,b)<52){
+        startMeeting(`${p.name} 发现了一具倒下的船员！`);
+        return;
+      }
+    }
+  }
+
+  if(p.impostor){
+    p.killAiCooldown -= dt;
+    if(p.killAiCooldown<=0){
+      const targets = players.filter(o=>o.alive && !o.impostor && o.id!==p.id && dist(p,o)<38);
+      if(targets.length){
+        killPlayer(p, pick(targets));
+        p.killAiCooldown = rand(9,16);
+        p.target = {x:rand(60,900), y:rand(60,560)};
+      }
+    }
+    if(!sabotage.lights && sabotage.cooldown<=0 && Math.random()<dt*0.015){
+      sabotage.lights = true;
+      sabotage.timer = 28;
+      sabotage.cooldown = 30;
+      toast('电力被破坏！但这版没有黑暗遮挡，地图仍然看得见。', 2600);
+    }
+  }
+}
+
+function killPlayer(killer,target){
+  if(!killer.alive || !target.alive || killer.id===target.id) return;
+  target.alive = false;
+  bodies.push({
+    x:target.x, y:target.y, color:target.color, name:target.name, t:0
+  });
+  for(const p of players){
+    if(p.alive && p.id!==killer.id && dist(p,target)<90) p.suspicion += 2;
+  }
+  killer.suspicion += .7;
+  if(target.isPlayer){
+    toast('你被击倒了！可以继续看局势。', 2600);
+  } else if(killer.isPlayer) {
+    toast(`你击倒了 ${target.name}。快离开现场！`, 2200);
+  }
+}
+
+function useAction(){
+  if(gameState!=='playing') return;
+  const p = players[0];
+  if(!p || !p.alive) return;
+
+  for(const b of bodies){
+    if(dist(p,b)<42){
+      startMeeting(`你报告了 ${b.name} 的尸体！`);
+      return;
+    }
+  }
+
+  if(sabotage.lights){
+    const light = {x:775,y:145};
+    if(Math.hypot(p.x-light.x,p.y-light.y)<60){
+      openTask({name:'修复电力',type:'repairLights',done:false});
+      return;
+    }
+  }
+
+  const nearby = tasks.find(t=>!t.done && Math.hypot(p.x-t.x,p.y-t.y)<52);
+  if(nearby && !p.impostor){
+    openTask(nearby);
+    return;
+  }
+
+  if(nearby && p.impostor){
+    toast('你是卧底，不需要做真任务，可以假装站在这里。');
+    return;
+  }
+
+  toast('附近没有可以使用的东西。');
+}
+
+function emergencyAction(){
+  if(gameState!=='playing') return;
+  const p = players[0];
+  if(!p || !p.alive) return;
+  const button = {x:505,y:300};
+  if(Math.hypot(p.x-button.x,p.y-button.y)>70){
+    toast('要站到会议舱中央的红色按钮旁边才能报警。');
+    return;
+  }
+  if(emergencyCooldown>0){
+    toast(`紧急会议还要等 ${Math.ceil(emergencyCooldown)} 秒。`);
+    return;
+  }
+  emergencyCooldown = 35;
+  startMeeting('你按下了紧急会议按钮！');
+}
+
+function impostorKillAction(){
+  if(gameState!=='playing') return;
+  const p = players[0];
+  if(!p || !p.alive || !p.impostor) { toast('你不是狼人，不能击倒别人。'); return; }
+  if(killCooldown>0){ toast(`击倒冷却中：${Math.ceil(killCooldown)} 秒`); return; }
+  const target = players
+    .filter(o=>o.alive && !o.impostor && o.id!==0 && dist(p,o)<42)
+    .sort((a,b)=>dist(p,a)-dist(p,b))[0];
+  if(!target){ toast('附近没有可以击倒的船员。'); return; }
+  killPlayer(p,target);
+  killCooldown = 12;
+  checkWin();
+}
+
+function impostorSabotage(){
+  const p = players[0];
+  if(gameState!=='playing' || !p || !p.impostor) { toast('你不是狼人，不能破坏电力。'); return; }
+  if(sabotage.cooldown>0){ toast(`破坏冷却中：${Math.ceil(sabotage.cooldown)} 秒`); return; }
+  sabotage.lights = true;
+  sabotage.timer = 32;
+  sabotage.cooldown = 35;
+  toast('你破坏了电力！这版不会变黑，大家仍然看得见。', 2400);
+}
+
+function openTask(t){
+  activeTask = t;
+  gameState = 'task';
+  document.getElementById('taskModal').style.display='flex';
+  document.getElementById('taskTitle').textContent = t.name;
+  document.getElementById('taskDesc').textContent = '完成这个小游戏就可以增加任务进度。';
+  const area = document.getElementById('taskArea');
+  area.innerHTML = '';
+  selectedWire = null;
+
+  if(t.type==='wire'){
+    renderWireTask(area, t);
+  }else if(t.type==='number'){
+    renderNumberTask(area, t);
+  }else if(t.type==='download'){
+    renderDownloadTask(area, t);
+  }else if(t.type==='lights' || t.type==='repairLights'){
+    renderLightsTask(area, t);
+  }
+}
+
+function closeTask(done){
+  document.getElementById('taskModal').style.display='none';
+  gameState = 'playing';
+  if(done && activeTask){
+    if(activeTask.type === 'repairLights'){
+      sabotage.lights=false;
+      sabotage.timer=0;
+      toast('电力修好了！');
+    }else{
+      activeTask.done=true;
+      toast('任务完成！');
+    }
+    activeTask = null;
+    updateHUD();
+    checkWin();
+  }
+}
+
+function renderWireTask(area,t){
+  const left = [
+    {c:'#ff4757',n:'红'},
+    {c:'#1e90ff',n:'蓝'},
+    {c:'#2ed573',n:'绿'},
+    {c:'#ffa502',n:'黄'}
+  ];
+  const right = [...left].sort(()=>Math.random()-.5);
+  let matched = 0;
+  area.innerHTML = '<div class="small">先点左边颜色，再点右边相同颜色。全部接对就完成。</div>';
+  for(let i=0;i<4;i++){
+    const row = document.createElement('div');
+    row.className = 'wireRow';
+    const l = document.createElement('div');
+    l.className = 'wire';
+    l.style.background = left[i].c;
+    l.textContent = left[i].n;
+    l.onclick = ()=>{
+      selectedWire = left[i];
+      area.querySelectorAll('.wire').forEach(x=>x.classList.remove('selected'));
+      l.classList.add('selected');
+    };
+    const mid = document.createElement('div');
+    mid.textContent = '━━━━━━';
+    mid.style.opacity = '.45';
+    const r = document.createElement('div');
+    r.className = 'wire';
+    r.style.background = right[i].c;
+    r.textContent = right[i].n;
+    r.onclick = ()=>{
+      if(selectedWire && selectedWire.n === right[i].n){
+        r.style.visibility='hidden';
+        matched++;
+        toast('接对了！', 600);
+        if(matched>=4) closeTask(true);
+      }else{
+        toast('颜色不一样，重新试。', 900);
+      }
+    };
+    row.appendChild(l); row.appendChild(mid); row.appendChild(r);
+    area.appendChild(row);
+  }
+}
+
+function renderNumberTask(area,t){
+  const target = Math.floor(rand(1000,9999)).toString();
+  let input = '';
+  area.innerHTML = `<div class="small">按顺序输入下面 4 个数字。</div><div class="bigNumber">${target}</div>`;
+  const pad = document.createElement('div');
+  pad.style.textAlign = 'center';
+  const display = document.createElement('div');
+  display.className = 'card';
+  display.style.fontSize='30px';
+  display.style.textAlign='center';
+  display.textContent='____';
+  area.appendChild(display);
+  for(let i=0;i<=9;i++){
+    const b = document.createElement('button');
+    b.textContent = i;
+    b.onclick=()=>{
+      input += i;
+      display.textContent = input.padEnd(4,'_');
+      if(input.length===4){
+        if(input===target) closeTask(true);
+        else {
+          toast('数字错了，重来。', 1000);
+          input=''; display.textContent='____';
+        }
+      }
+    };
+    pad.appendChild(b);
+  }
+  area.appendChild(pad);
+}
+
+function renderDownloadTask(area,t){
+  area.innerHTML = '<div class="small">长按下载按钮，进度满了就完成。</div>';
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  const inner = document.createElement('div');
+  bar.appendChild(inner);
+  const btn = document.createElement('button');
+  btn.className='green';
+  btn.textContent='按住下载';
+  area.appendChild(bar);
+  area.appendChild(document.createElement('br'));
+  area.appendChild(btn);
+  let holding=false, progress=0, timer;
+  const step=()=>{
+    if(holding){
+      progress += 2;
+      inner.style.width = progress+'%';
+      if(progress>=100){
+        clearInterval(timer);
+        closeTask(true);
+      }
+    }
+  };
+  timer = setInterval(step, 60);
+  btn.onmousedown=()=>holding=true;
+  btn.onmouseup=()=>holding=false;
+  btn.onmouseleave=()=>holding=false;
+  btn.ontouchstart=(e)=>{e.preventDefault();holding=true;};
+  btn.ontouchend=(e)=>{e.preventDefault();holding=false;};
+}
+
+function renderLightsTask(area,t){
+  area.innerHTML = '<div class="small">把所有开关拨到绿色上方，就能修好电力。</div>';
+  const wrap = document.createElement('div');
+  wrap.className = 'switches';
+  let states = Array.from({length:5},()=>Math.random()<.4);
+  const render = ()=>{
+    wrap.innerHTML='';
+    states.forEach((on,i)=>{
+      const s = document.createElement('div');
+      s.className = 'switch' + (on?' on':'');
+      s.onclick = ()=>{
+        states[i]=!states[i];
+        if(i>0) states[i-1]=!states[i-1];
+        if(i<states.length-1) states[i+1]=!states[i+1];
+        render();
+        if(states.every(Boolean)) closeTask(true);
+      };
+      wrap.appendChild(s);
+    });
+  };
+  render();
+  area.appendChild(wrap);
+}
+
+function startMeeting(cause){
+  if(gameState==='end') return;
+  gameState = 'meeting';
+  meetingCause = cause;
+  bodies = [];
+  players.forEach(p=>{
+    p.target={x:470+rand(-40,40),y:310+rand(-30,30)};
+    p.x=470+rand(-50,50); p.y=310+rand(-40,40);
+  });
+  document.getElementById('meeting').style.display='flex';
+  document.getElementById('meetingTitle').textContent='🚨 会议开始';
+  document.getElementById('meetingText').textContent=cause + ' 请选择你怀疑的人。你投完后，每个 AI 都会一起投票，最多票的人会被丢出外太空。';
+  document.getElementById('meetingResult').textContent='请选择一位玩家投票，也可以跳过。AI 会在你投票后一起投。';
+  renderMeetingPlayers();
+}
+
+function renderMeetingPlayers(){
+  const wrap = document.getElementById('meetingPlayers');
+  wrap.innerHTML='';
+  const alive = players.filter(p=>p.alive);
+  for(const p of players){
+    const btn = document.createElement('button');
+    btn.className = 'playerBtn' + (!p.alive?' dead':'');
+    btn.disabled = !p.alive;
+    btn.innerHTML = `<span class="dot" style="background:${p.color}"></span><span><b>${p.name}</b><br><small>${p.alive?'存活':'已倒下'}</small></span>`;
+    btn.onclick = ()=>castVote(p.id);
+    wrap.appendChild(btn);
+  }
+  const skip = document.createElement('button');
+  skip.className='playerBtn';
+  skip.innerHTML = `<span class="dot" style="background:#777"></span><span><b>跳过投票</b><br><small>这次不投出任何人</small></span>`;
+  skip.onclick=()=>castVote(null);
+  wrap.appendChild(skip);
+}
+
+function castVote(playerVote){
+  const votes = {};
+  const voteLog = [];
+  const alive = players.filter(p=>p.alive);
+
+  for(const p of alive){
+    let choice = null;
+
+    if(p.isPlayer){
+      choice = playerVote;
+    }else{
+      const candidates = alive.filter(o=>o.id!==p.id);
+
+      // AI 會根據懷疑值投票，也有一點點亂猜，這樣每局不一樣。
+      if(Math.random()<0.16){
+        choice = null;
+      }else{
+        candidates.sort((a,b)=>{
+          const scoreB = b.suspicion + Math.random()*2.1 + (b.isPlayer ? .15 : 0);
+          const scoreA = a.suspicion + Math.random()*2.1 + (a.isPlayer ? .15 : 0);
+          return scoreB - scoreA;
+        });
+        choice = candidates[0]?.id ?? null;
+      }
+    }
+
+    const key = choice===null ? 'skip' : String(choice);
+    votes[key] = (votes[key]||0)+1;
+
+    const voterName = p.name;
+    const targetName = choice===null ? '跳过' : players.find(x=>x.id===choice).name;
+    voteLog.push({voter:voterName, target:targetName});
+  }
+
+  const entries = Object.entries(votes).sort((a,b)=>b[1]-a[1]);
+  const top = entries[0];
+  const tied = entries.length>1 && entries[0][1]===entries[1][1];
+  const result = document.getElementById('meetingResult');
+
+  const summary = entries.map(([id,v])=>{
+    if(id==='skip') return `跳过 ${v} 票`;
+    const p = players.find(x=>x.id==id);
+    return `${p.name} ${v} 票`;
+  }).join('，');
+
+  let resultHtml = `<b>投票结果：</b>${summary}。`;
+  resultHtml += '<div class="voteLog">';
+  voteLog.forEach(v=>{
+    resultHtml += `<div class="voteLine">🗳️ ${v.voter} 投给：<b>${v.target}</b></div>`;
+  });
+  resultHtml += '</div>';
+
+  if(tied || top[0]==='skip'){
+    resultHtml += `<div class="ejectResult">票数平手或跳过最多，所以这次没有人被丢出外太空。</div>`;
+  }else{
+    const out = players.find(p=>p.id==top[0]);
+    out.alive=false;
+
+    if(out.impostor){
+      resultHtml += `<div class="ejectResult">🚀 ${out.name} 被丢出外太空。结果：${out.name} 是狼人 / 卧底！</div>`;
+    }else{
+      resultHtml += `<div class="ejectResult">🚀 ${out.name} 被丢出外太空。结果：${out.name} 不是狼人 / 卧底。</div>`;
+    }
+  }
+
+  result.innerHTML = resultHtml;
+  document.getElementById('meetingPlayers').innerHTML='';
+
+  const btn = document.createElement('button');
+  btn.className='green';
+  btn.textContent='继续游戏';
+  btn.onclick=()=>{
+    document.getElementById('meeting').style.display='none';
+    gameState='playing';
+    players.forEach(p=>p.suspicion = Math.max(0,p.suspicion-1));
+    checkWin();
+  };
+  document.getElementById('meetingPlayers').appendChild(btn);
+}
+
+function checkWin(){
+  if(gameState==='end') return;
+  const impAlive = players.filter(p=>p.alive && p.impostor).length;
+  const crewAlive = players.filter(p=>p.alive && !p.impostor).length;
+  const done = tasks.filter(t=>t.done).length;
+
+  if(impAlive===0){
+    endGame('船员胜利！','狼人 / 卧底已经被投出外太空，星舰安全了。');
+  }else if(done>=tasks.length && !players[0].impostor){
+    endGame('船员胜利！','所有任务完成，星舰成功抵达目的地。');
+  }else if(crewAlive<=1){
+    endGame('狼人胜利！','狼人 / 卧底已经把船员杀到只剩 1 个，所以狼人获胜。');
+  }
+}
+
+function endGame(title,text){
+  gameState='end';
+  document.getElementById('endTitle').textContent=title;
+  document.getElementById('endText').textContent=text;
+  document.getElementById('endModal').style.display='flex';
+}
+
+function drawMap(){
+  ctx.clearRect(0,0,W,H);
+
+  // star floor
+  ctx.fillStyle = '#071020';
+  ctx.fillRect(0,0,W,H);
+  ctx.save();
+  ctx.globalAlpha = .18;
+  for(let i=0;i<80;i++){
+    const x=(i*137)%W, y=(i*89)%H;
+    ctx.fillStyle = i%3?'#8fb7ff':'#fff';
+    ctx.fillRect(x,y,2,2);
+  }
+  ctx.restore();
+
+  // rooms
+  for(const r of rooms){
+    roundRect(r.x,r.y,r.w,r.h,18,r.fill,true);
+    ctx.strokeStyle='rgba(146,180,255,.35)';
+    ctx.lineWidth=2;
+    roundRect(r.x,r.y,r.w,r.h,18,null,false);
+    ctx.fillStyle='rgba(255,255,255,.75)';
+    ctx.font='15px sans-serif';
+    ctx.fillText(r.name,r.x+12,r.y+24);
+  }
+
+  // corridors
+  ctx.save();
+  ctx.globalAlpha=.3;
+  ctx.strokeStyle='#78a4ff';
+  ctx.lineWidth=28;
+  ctx.lineCap='round';
+  ctx.beginPath();
+  ctx.moveTo(105,310);
+  ctx.lineTo(850,310);
+  ctx.moveTo(500,100);
+  ctx.lineTo(500,540);
+  ctx.stroke();
+  ctx.restore();
+
+  // walls
+  ctx.fillStyle='#26345f';
+  ctx.strokeStyle='rgba(255,255,255,.15)';
+  for(const w of walls){
+    ctx.fillRect(w.x,w.y,w.w,w.h);
+    ctx.strokeRect(w.x,w.y,w.w,w.h);
+  }
+
+  // emergency button
+  ctx.fillStyle='#ef3340';
+  ctx.beginPath();
+  ctx.arc(505,300,18,0,Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle='white';
+  ctx.lineWidth=3;
+  ctx.stroke();
+  ctx.fillStyle='#fff';
+  ctx.font='12px sans-serif';
+  ctx.fillText('报警',492,304);
+
+  // tasks
+  for(const t of tasks){
+    if(t.done) continue;
+    ctx.save();
+    ctx.shadowColor='#59e6ff';
+    ctx.shadowBlur=12;
+    ctx.fillStyle = t.type==='lights'?'#ffd166':'#59e6ff';
+    ctx.beginPath();
+    ctx.arc(t.x,t.y,12 + Math.sin(performance.now()/220)*2,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle='white';
+    ctx.font='12px sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText(t.name,t.x,t.y-20);
+    ctx.textAlign='left';
+  }
+
+  if(sabotage.lights){
+    ctx.save();
+    ctx.shadowColor='#ffd166';
+    ctx.shadowBlur=16;
+    ctx.fillStyle='#ffd166';
+    ctx.beginPath();
+    ctx.arc(775,145,17 + Math.sin(performance.now()/160)*3,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle='white';
+    ctx.font='13px sans-serif';
+    ctx.fillText('修电',760,120);
+  }
+}
+
+function drawBodies(){
+  for(const b of bodies){
+    b.t += dt;
+    ctx.save();
+    ctx.translate(b.x,b.y);
+    ctx.rotate(Math.sin(b.t*2)*0.08);
+    ctx.fillStyle=b.color;
+    roundRect(-22,-9,44,18,9,b.color,true);
+    ctx.fillStyle='#151515';
+    ctx.beginPath();
+    ctx.arc(12,-2,10,0,Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.72)';
+    ctx.font='11px sans-serif';
+    ctx.fillText(b.name,-16,-18);
+    ctx.restore();
+  }
+}
+
+function drawPlayer(p){
+  ctx.save();
+  ctx.translate(p.x,p.y);
+  if(!p.alive) ctx.globalAlpha=.22;
+
+  // backpack
+  ctx.fillStyle = shade(p.color,-35);
+  roundRect(-23,-5,12,24,5,ctx.fillStyle,true);
+
+  // body original astronaut shape
+  ctx.fillStyle=p.color;
+  roundRect(-15,-18,30,40,14,p.color,true);
+
+  // legs
+  roundRect(-13,15,10,16,5,shade(p.color,-20),true);
+  roundRect(3,15,10,16,5,shade(p.color,-20),true);
+
+  // helmet glass
+  ctx.fillStyle='#b9f3ff';
+  roundRect(-8,-12,22,14,7,'#b9f3ff',true);
+  ctx.fillStyle='rgba(255,255,255,.5)';
+  roundRect(-4,-10,8,4,3,'rgba(255,255,255,.5)',true);
+
+  // impostor hint only after game end or if player is impostor seeing self
+  if(gameState==='end' && p.impostor){
+    ctx.fillStyle='#ff3344';
+    ctx.font='18px sans-serif';
+    ctx.fillText('★',-6,-25);
+  }
+
+  ctx.restore();
+
+  ctx.fillStyle='white';
+  ctx.font='12px sans-serif';
+  ctx.textAlign='center';
+  ctx.fillText(p.name,p.x,p.y-28);
+  ctx.textAlign='left';
+}
+
+function shade(hex, amt){
+  let c = hex.replace('#','');
+  let n = parseInt(c,16);
+  let r = clamp((n>>16)+amt,0,255);
+  let g = clamp(((n>>8)&255)+amt,0,255);
+  let b = clamp((n&255)+amt,0,255);
+  return `rgb(${r},${g},${b})`;
+}
+
+function roundRect(x,y,w,h,r,fill,doFill){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  if(doFill){ ctx.fillStyle=fill; ctx.fill(); }
+  else ctx.stroke();
+}
+
+function drawDarkness(){
+  // 黑暗效果已關閉：這個函式保留著，但不畫任何黑色遮罩。
+  // 所以不管電力有沒有被破壞，玩家都能看見整張地圖。
+  return;
+}
+
+function drawHints(){
+  if(gameState!=='playing') return;
+  const p = players[0];
+  if(!p) return;
+  let lines=[];
+  for(const b of bodies){
+    if(p.alive && dist(p,b)<42) lines.push('按 E 报告尸体');
+  }
+  const nearTask = tasks.find(t=>!t.done && Math.hypot(p.x-t.x,p.y-t.y)<52);
+  if(p.alive && nearTask && !p.impostor) lines.push('按 E 做任务：'+nearTask.name);
+  if(p.alive && nearTask && p.impostor) lines.push('你可以假装做任务');
+  if(p.alive && Math.hypot(p.x-505,p.y-300)<70) lines.push('按 R 紧急报警');
+  if(p.alive && p.impostor){
+    const target = players.find(o=>o.alive && !o.impostor && o.id!==0 && dist(p,o)<42);
+    if(target) lines.push('按 Q 击倒 '+target.name);
+    if(!sabotage.lights) lines.push('按 F 破坏电力');
+  }
+  if(sabotage.lights && p.alive && Math.hypot(p.x-775,p.y-145)<60) lines.push('按 E 修电力');
+  if(lines.length){
+    ctx.save();
+    ctx.fillStyle='rgba(0,0,0,.55)';
+    roundRect(285,560,390,38,14,'rgba(0,0,0,.55)',true);
+    ctx.fillStyle='white';
+    ctx.font='16px sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText(lines[0],480,584);
+    ctx.restore();
+  }
+}
+
+function update(t){
+  dt = Math.min((t-last)/1000, .033);
+  last = t;
+
+  if(gameState==='playing'){
+    playerInput();
+    for(const p of players.slice(1)) aiUpdate(p);
+    if(sabotage.cooldown>0) sabotage.cooldown-=dt;
+    if(emergencyCooldown>0) emergencyCooldown-=dt;
+    if(killCooldown>0) killCooldown-=dt;
+    if(sabotage.lights){
+      sabotage.timer-=dt;
+      if(sabotage.timer<=0){
+        sabotage.lights=false;
+        toast('备用电力恢复。');
+      }
+    }
+
+    // tiny chance that AI crew completes task progress, so impostor player has pressure
+    if(!players[0].impostor && Math.random()<dt*.018){
+      const undone = tasks.filter(t=>!t.done);
+      if(undone.length && Math.random()<.45) pick(undone).done=true;
+    }
+
+    checkWin();
+    updateHUD();
+  }
+
+  drawMap();
+  drawBodies();
+  for(const p of players) drawPlayer(p);
+  drawHints();
+  drawDarkness();
+
+  requestAnimationFrame(update);
+}
+
+window.addEventListener('keydown', e=>{
+  keys[e.key.toLowerCase()] = true;
+  if(e.key.toLowerCase()==='e') useAction();
+  if(e.key.toLowerCase()==='r') emergencyAction();
+  if(e.key.toLowerCase()==='q') impostorKillAction();
+  if(e.key.toLowerCase()==='f') impostorSabotage();
+});
+window.addEventListener('keyup', e=>keys[e.key.toLowerCase()] = false);
+canvas.addEventListener('mousemove', e=>{
+  const rect=canvas.getBoundingClientRect();
+  mouse.x=(e.clientX-rect.left)*canvas.width/rect.width;
+  mouse.y=(e.clientY-rect.top)*canvas.height/rect.height;
+});
+
+
+// 手机 / 平板触控按钮，也可以用电脑键盘。
+document.querySelectorAll('#touchControls button[data-key]').forEach(btn=>{
+  const k = btn.dataset.key;
+  const down = (e)=>{ e.preventDefault(); keys[k]=true; };
+  const up = (e)=>{ e.preventDefault(); keys[k]=false; };
+  btn.addEventListener('mousedown', down);
+  btn.addEventListener('mouseup', up);
+  btn.addEventListener('mouseleave', up);
+  btn.addEventListener('touchstart', down, {passive:false});
+  btn.addEventListener('touchend', up, {passive:false});
+  btn.addEventListener('touchcancel', up, {passive:false});
+});
+
+setupMap();
+setupTasks();
+requestAnimationFrame(update);
+</script>
+</body>
+</html>
